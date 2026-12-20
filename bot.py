@@ -7,7 +7,7 @@ from aiogram.enums import ParseMode
 # === НАСТРОЙКИ ===
 BOT_TOKEN = "8753437857:AAEMIpdW4a4IvwTpK1y-CKQzTXM6vkQDKag" 
 ADMIN_WALLET = "UQCuP_RaDrvdar4ytSPaP4Nolq0iW1eR462vZRhZjoF6zTnK" # Твой адрес кошелька TON (начинается с TQ или EQ)
-WEBAPP_URL = "https://твоя_ссылка_на_хостинг/index.html" # Ссылка на HTML ниже
+WEBAPP_URL = "https://fantastic-cranachan-efcec6.netlify.app" # Ссылка на HTML ниже
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
